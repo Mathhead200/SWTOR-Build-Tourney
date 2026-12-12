@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Admin: pending characters</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:1rem;background:#14151d;color:#ebe7dc}
+input,button{font:inherit;padding:.5rem;border-radius:6px;border:1px solid #444;background:#1d1f2b;color:inherit}
+.item{display:flex;gap:.75rem;align-items:center;border-bottom:1px solid #333;padding:.75rem 0}
+.item img{width:96px;height:72px;object-fit:cover;background:#333}.item div{flex:1}
+</style></head><body>
+<h1>Pending characters</h1>
+<p><input id="t" type="password" placeholder="Admin token"> <button id="go">Load</button></p>
+<div id="list"></div>
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const call = async body => (await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token: $('#t').value, ...body }) })).json();
+async function refresh() {
+  const r = await call({ action: 'pending' });
+  if (r.error) return $('#list').textContent = r.error;
+  $('#list').innerHTML = r.pending.length ? r.pending.map(p => `<div class="item"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><br>${esc(p.guild)}</div>
+    <button data-id="${esc(p.id)}" data-d="approved">Approve</button><button data-id="${esc(p.id)}" data-d="rejected">Reject</button></div>`).join('') : 'Nothing pending.';
+  document.querySelectorAll('[data-id]').forEach(b => b.onclick = async () => { b.disabled = true; await call({ action: 'review', id: b.dataset.id, decision: b.dataset.d }); refresh(); });
+}
+$('#go').onclick = refresh;
+</script></body></html>
