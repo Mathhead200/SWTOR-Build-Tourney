@@ -1,0 +1,5 @@
+#To Be Updated:
+
+1. I noted the feat "Jedi Defense" appeared, but like is this an actual selectable feat, or just one that is earned by being a Jedi? I only want traits (classes, feats, abilities, etc.) that are selectable in game. Basically, I'm trying to use this tournament to figure out different hypothetical builds for characters. If a feat or other trait can't actually be accessed as a selectable build option in game, butis only automatically gain through level up, we can exclude it from the trats table/sheet. Please make this update without wping the current table. Just go in and remove the traits and accosiated ELOs that are not needed.
+
+2. Avoid showing repeat characters in the "Rate One" mode. Avoid showing the exact same matchup (repeat single characters are fine) in the "Duel" and avoid any show 4 that have 2 or more of the same character. So 1 repeat is okay, but match them against 3 new people in that case. This should keep thins fresh. Obviously after a batch of 10, this can reset. This requierment only matters for each batch of 10.
