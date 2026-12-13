@@ -54,6 +54,7 @@ input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border
     <select id="se" aria-label="Subject"></select>
     <select id="sa" aria-label="Aggregate"><option value="mean">Mean</option><option value="median">Median</option><option value="max">Max</option></select>
   </div>
+  <p class="mute" id="sdesc"></p>
   <div id="stbl"></div>
 </main>
 
@@ -76,16 +77,16 @@ const fc = f => GC[f] || `hsl(${[...String(f)].reduce((h, c) => (h * 31 + c.char
 const BASE = 1500, PRELIM = 20, TEMP = 200, N = 10;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let chars = [], traits = [], elo = {}, queue = [], mode = 'duel', cl = null;
+let chars = [], traits = [], facs = [], elo = {}, queue = [], mode = 'duel', cl = null;
 
 const get = (id, k) => (elo[id] && elo[id][k]) || [BASE, 0];
 const put = (id, k, v) => ((elo[id] = elo[id] || {})[k] = v);
 const pick = (a, w) => { let r = Math.random() * w.reduce((x, y) => x + y, 0); for (let i = 0; i < a.length; i++) if ((r -= w[i]) < 0) return a[i]; return a[a.length - 1]; };
-const factions = () => [...new Set(chars.map(c => c.faction).filter(Boolean))].sort();
+const fname = id => (facs.find(f => f.id === id) || {}).name || id;
 const img = (u, cls) => u ? `<img ${cls ? `class="${cls}" ` : ''}src="${esc(u)}" alt="" onerror="this.style.visibility='hidden'">` : '';
 
 // ---- API ----
-async function load() { ({ chars, traits, elo } = await (await fetch(API_URL)).json()); }
+async function load() { ({ chars, traits, factions: facs, elo } = await (await fetch(API_URL)).json()); }
 const post = async (body, keep) => (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body), keepalive: !!keep })).json();
 async function flush(keep) {
   if (!queue.length) return;
@@ -122,7 +123,7 @@ function draw(n) {
 }
 
 // ---- Play ----
-const card = (c, extra = '') => `<div class="card" style="--g:${fc(c.faction)}" ${extra}>${img(c.image)}<b>${esc(c.name)}</b></div>`;
+const card = (c, extra = '') => `<div class="card" style="--g:${fc(fname(c.faction))}" ${extra}>${img(c.image)}<b>${esc(c.name)}</b></div>`;
 
 function newCluster() {
   if (chars.length < 4 || !traits.length) { $('#meta').textContent = 'Not enough characters or traits yet.'; return; }
@@ -133,10 +134,10 @@ function newCluster() {
 
 function next() {
   if (cl.left <= 0) return finish();
-  const { category, name, image, id: key } = cl.tr, st = $('#stage');
+  const { category, name, image, description, id: key } = cl.tr, st = $('#stage');
   $('#meta').textContent = `${category}. Question ${N - cl.left + 1} of ${N}`;
   const done = () => { cl.left--; next(); };
-  const head = `<h2>${img(image, 'ti')}${esc(name)}</h2>`;
+  const head = `<h2>${img(image, 'ti')}${esc(name)}</h2>${description ? `<p class="mute">${esc(description)}</p>` : ''}`;
   const quit = `<div class="row"><button id="quit">End early and see standings</button></div>`;
   if (mode === 'duel') {
     const [A, B] = draw(2);
@@ -187,7 +188,7 @@ function fillSubjects() {
   const v = $('#sv').value, opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
   const byCat = () => [...new Set(traits.map(t => t.category))].map(c => `<optgroup label="${esc(c)}">${traits.filter(t => t.category === c).map(t => opt(t.id, t.name)).join('')}</optgroup>`).join('');
   $('#se').innerHTML = v === 'char' ? [...chars].sort((a, b) => a.name.localeCompare(b.name)).map(c => opt(c.id, c.name)).join('')
-    : v === 'faction' ? factions().map(f => opt(f, f)).join('') : byCat();
+    : v === 'faction' ? facs.map(f => opt(f.id, f.name)).join('') : byCat();
   $('#sa').hidden = v === 'char' || v === 'trait';
   renderStandings();
 }
@@ -197,9 +198,11 @@ function renderStandings() {
   const rated = (list, k) => list.map(c => get(c.id, k)).filter(x => x[1] > 0);
   let items = [];   // {name, sub, image, r, n}
   if (v === 'char') items = traits.map(t => { const [r, n] = get(s, t.id); return { name: t.name, sub: t.category, image: t.image, r, n }; });
-  else if (v === 'trait') items = chars.map(c => { const [r, n] = get(c.id, s); return { name: c.name, sub: c.faction, image: c.image, r, n }; });
+  else if (v === 'trait') items = chars.map(c => { const [r, n] = get(c.id, s); return { name: c.name, sub: fname(c.faction), image: c.image, r, n }; });
   else if (v === 'faction') items = traits.map(t => { const m = rated(chars.filter(c => c.faction === s), t.id); return { name: t.name, sub: t.category, image: t.image, r: m.length ? agg(m.map(x => x[0])) : BASE, n: m.length }; });
-  else items = factions().map(f => { const m = rated(chars.filter(c => c.faction === f), s); return { name: f, sub: '', image: '', r: m.length ? agg(m.map(x => x[0])) : BASE, n: m.length }; });
+  else items = facs.map(f => { const m = rated(chars.filter(c => c.faction === f.id), s); return { name: f.name, sub: '', image: f.image, r: m.length ? agg(m.map(x => x[0])) : BASE, n: m.length }; });
+  const ent = v === 'char' ? chars.find(c => c.id === s) : v === 'faction' ? facs.find(f => f.id === s) : traits.find(t => t.id === s);
+  $('#sdesc').textContent = (ent && ent.description) || '';
   items.sort((a, b) => (b.n > 0) - (a.n > 0) || b.r - a.r);
   let rank = 0;
   $('#stbl').innerHTML = `<table><tr><th></th><th>${v === 'char' || v === 'faction' ? 'Trait' : v === 'trait' ? 'Character' : 'Faction'}</th><th>${isAgg ? $('#sa').value : 'Rating'}</th><th>${isAgg ? 'Characters rated' : 'Matches'}</th></tr>
@@ -218,14 +221,14 @@ document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = async () => {
   if (b.dataset.v === 'standings') { await flush(); fillSubjects(); }
 });
 function fillFactions() {
-  $('#f').innerHTML = `<option value="">No faction (Independent)</option>${factions().map(f => `<option>${esc(f)}</option>`).join('')}<option value="__new">New faction…</option>`;
+  $('#f').innerHTML = `${facs.map(f => `<option value="${esc(f.id)}"${f.id === 'independent' ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}<option value="__new">New faction…</option>`;
 }
 $('#f').onchange = () => { $('#fn').hidden = $('#f').value !== '__new'; };
 $('#sub').onclick = async () => {
   const m = $('#addmsg'); m.textContent = 'Submitting…';
-  const faction = $('#f').value === '__new' ? $('#fn').value : $('#f').value;
+  const isNew = $('#f').value === '__new';
   try {
-    const r = await post({ action: 'addCharacter', name: $('#n').value, image: $('#i').value, faction, website: $('#w').value });
+    const r = await post({ action: 'addCharacter', name: $('#n').value, image: $('#i').value, faction: isNew ? '' : $('#f').value, newFaction: isNew ? $('#fn').value : '', website: $('#w').value });
     m.textContent = r.error || 'Submitted. It will appear once approved.';
     if (!r.error) ['#n', '#i', '#fn'].forEach(s => $(s).value = '');
   } catch (e) { m.textContent = 'Could not reach the server. Try again.'; }

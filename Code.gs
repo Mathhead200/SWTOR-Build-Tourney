@@ -1,55 +1,153 @@
 /** @OnlyCurrentDoc */
-// Sheets: Characters(id,name,image,status,faction,race)  Traits(id,category,name,image)
-//         Elo(char_id,char_name*,trait_id,trait_name*,rating,n)   *=formula columns, never written by the script
-// Run setup() once (WARNING: it wipes all three sheets). Redeploy as a NEW VERSION after editing.
+// Sheets: Factions(id,name,image,description)
+//         Characters(id,name,image,status,faction_id,race,description,faction_name*)
+//         Traits(id,category,name,image,description)
+//         Elo(char_id,char_name*,trait_id,trait_name*,rating,n)      *=formula columns, never written by the script
+// Run setup() once (WARNING: wipes all four sheets). After editing this file, redeploy as a NEW VERSION.
 const BASE = 1500;
+const scry = n => 'https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(n) + '&format=image&version=art_crop';
+
 const FACTIONS = {
-  Azorius: ['Human', 'Vedalken', 'Sphinx', 'Angel'],
-  Boros: ['Human', 'Minotaur', 'Angel', 'Viashino', 'Giant'],
-  Dimir: ['Human', 'Vedalken', 'Zombie', 'Shapeshifter'],
-  Golgari: ['Elf', 'Dryad', 'Troll', 'Zombie'],
-  Gruul: ['Centaur', 'Ogre', 'Goblin', 'Giant', 'Human'],
-  Izzet: ['Human', 'Goblin', 'Vedalken', 'Elemental', 'Viashino', 'Dragon'],
-  Orzhov: ['Human', 'Vampire', 'Spirit', 'Ogre', 'Angel'],
-  Rakdos: ['Human', 'Devil', 'Goblin', 'Ogre', 'Minotaur'],
-  Selesnya: ['Human', 'Elf', 'Loxodon', 'Centaur', 'Dryad'],
-  Simic: ['Merfolk', 'Vedalken', 'Elf', 'Loxodon', 'Hydra']
+  Azorius: 'The Senate: lawmakers and bureaucrats who enforce order through rigid law.',
+  Boros: 'The Legion: disciplined soldiers and angels of fiery, righteous justice.',
+  Dimir: 'The House Dimir: spies, assassins and mind-manipulators dealing in secrets.',
+  Golgari: 'The Swarm: rot and decay as renewal, ruling the undercity.',
+  Gruul: 'The Clans: wild raiders who reject civilization and live for destruction.',
+  Izzet: 'The League: eccentric mages obsessed with lightning and experimentation.',
+  Orzhov: 'The Syndicate: a church and bank that rules through faith, debt and ghosts.',
+  Rakdos: 'The Cult: anarchic performers of chaos, carnage and spectacle.',
+  Selesnya: 'The Conclave: harmony, nature and community, bound together as one.',
+  Simic: 'The Combine: biomancers who fuse and adapt living creatures.'
 };
+// Best-guess card art per guild+race (Scryfall fuzzy name). Wrong or missing cards just hide the image; fix in the sheet.
+const CARDS = {
+  Azorius: { Human: 'Azorius Guildmage', Vedalken: 'Vedalken Archmage', Sphinx: 'Isperia, Supreme Judge', Angel: 'Serra Angel' },
+  Boros: { Human: 'Boros Swiftblade', Minotaur: 'Boros Reckoner', Angel: 'Aurelia, the Warleader', Viashino: 'Viashino Sandstalker', Giant: 'Hill Giant' },
+  Dimir: { Human: 'Dimir Guildmage', Vedalken: 'Vedalken Mastermind', Zombie: 'Gravedigger', Shapeshifter: 'Dimir Doppelganger' },
+  Golgari: { Elf: 'Golgari Guildmage', Dryad: 'Dryad Arbor', Troll: 'Golgari Thug', Zombie: 'Jarad, Golgari Lich Lord' },
+  Gruul: { Centaur: 'Centaur Courser', Ogre: 'Ogre Battledriver', Goblin: 'Goblin Rabblemaster', Giant: 'Hill Giant', Human: 'Zhur-Taa Druid' },
+  Izzet: { Human: 'Izzet Guildmage', Goblin: 'Goblin Electromancer', Vedalken: 'Vedalken Aethermage', Elemental: 'Fire Elemental', Viashino: 'Viashino Pyromancer', Dragon: 'Niv-Mizzet, Parun' },
+  Orzhov: { Human: 'Orzhov Pontiff', Vampire: 'Vampire Nighthawk', Spirit: 'Ghost Council of Orzhova', Ogre: 'Ogre Slumlord', Angel: 'Angel of Despair' },
+  Rakdos: { Human: 'Rakdos Guildmage', Devil: 'Rakdos Cackler', Goblin: 'Goblin Chainwhirler', Ogre: 'Ogre Battledriver', Minotaur: 'Minotaur Abomination' },
+  Selesnya: { Human: 'Selesnya Guildmage', Elf: 'Emmara, Soul of the Accord', Loxodon: 'Loxodon Hierarch', Centaur: 'Centaur Healer', Dryad: 'Dryad Militant' },
+  Simic: { Merfolk: 'Prime Speaker Zegana', Vedalken: 'Vedalken Certarch', Elf: 'Simic Guildmage', Loxodon: 'Loxodon Partisan', Hydra: 'Managorger Hydra' }
+};
+
+// [name, description, icon file on StrategyWiki ('' = none)]. Icon URLs are built in wiki() below.
+const F = 'KotOR Feat ', P = 'KotOR Force power ', I = 'KotOR Icon ';
 const TRAITS = {
-  'Base class': ['Scoundrel', 'Scout', 'Soldier'],
-  'Jedi class': ['Jedi Guardian', 'Jedi Sentinel', 'Jedi Consular'],
-  'Prestige class': ['Weapon Master', 'Jedi Watchman', 'Jedi Master', 'Sith Marauder', 'Sith Assassin', 'Sith Lord'],
-  'Stat': ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'],
-  'Ability': ['Computer Use', 'Demolitions', 'Stealth', 'Awareness', 'Persuade', 'Repair', 'Security', 'Treat Injury'],
-  'Feat': ['Power Attack', 'Critical Strike', 'Flurry', 'Rapid Shot', 'Sniper Shot', 'Dueling', 'Two-Weapon Fighting', 'Toughness', 'Implant', 'Conditioning', 'Jedi Defense', 'Force Focus', 'Force Immunity', 'Empathy', 'Gear Head', 'Caution'],
-  'Force power': ['Force Push', 'Force Jump', 'Force Lightning', 'Force Drain', 'Force Valor', 'Force Speed', 'Force Heal', 'Force Barrier', 'Force Mind', 'Affect Mind', 'Force Stun', 'Force Wave', 'Force Storm', 'Force Scream', 'Force Whirlwind', 'Battle Meditation']
+  'Base class': [
+    ['Scoundrel', 'Skilled rogue who relies on sneak attacks, luck and wits.', ''],
+    ['Scout', 'Versatile specialist strong in awareness, tech and ranged play.', ''],
+    ['Soldier', 'Armored front-line fighter with the most health and weapon feats.', '']],
+  'Jedi class': [
+    ['Jedi Guardian', 'Frontline lightsaber fighter focused on combat power.', ''],
+    ['Jedi Sentinel', 'Balanced Jedi mixing combat, skills and Force powers.', ''],
+    ['Jedi Consular', 'Force-focused Jedi with the strongest powers and diplomacy.', '']],
+  'Prestige class': [
+    ['Weapon Master', 'Guardian prestige class: a lightsaber duelist with elite weapon techniques.', ''],
+    ['Jedi Watchman', 'Sentinel prestige class: a Force-powered battle coordinator.', ''],
+    ['Jedi Master', 'Consular prestige class: master of Force powers and wisdom.', ''],
+    ['Sith Marauder', 'Guardian prestige class: a brutal, aggressive Sith warrior.', ''],
+    ['Sith Assassin', 'Sentinel prestige class: a stealthy Sith killer with dark powers.', ''],
+    ['Sith Lord', 'Consular prestige class: master of corrupting, destructive Force powers.', '']],
+  'Stat': [
+    ['Strength', 'Raw physical power; boosts melee attack and damage.', ''],
+    ['Dexterity', 'Agility and reflexes; boosts defense, ranged attacks and finesse.', ''],
+    ['Constitution', 'Toughness and endurance; boosts vitality.', ''],
+    ['Intelligence', 'Mental sharpness; grants skill points and tech aptitude.', ''],
+    ['Wisdom', 'Insight and willpower; boosts Force points and Force defense.', ''],
+    ['Charisma', 'Force of personality; boosts persuasion and Force powers.', '']],
+  'Ability': [
+    ['Computer Use', 'Slicing terminals and computer systems.', I + 'Computer Use'],
+    ['Demolitions', 'Disarming and laying mines.', I + 'Demolitions'],
+    ['Stealth', 'Moving unseen and avoiding detection.', I + 'Stealth'],
+    ['Awareness', 'Noticing hidden dangers, mines and secrets.', I + 'Awareness'],
+    ['Persuade', 'Talking, bluffing and intimidating others.', I + 'Persuade'],
+    ['Repair', 'Fixing droids and building or upgrading equipment.', I + 'Repair'],
+    ['Security', 'Picking locks and bypassing security.', I + 'Security'],
+    ['Treat Injury', 'Healing with medical gear.', I + 'Treat Injury']],
+  'Feat': [
+    ['Power Attack', 'Trade accuracy for stronger melee hits.', F + 'Power Attack'],
+    ['Critical Strike', 'A powerful, accurate melee attack that hits harder.', F + 'Critical Strike'],
+    ['Flurry', 'Extra attacks at a penalty to accuracy.', F + 'Flurry'],
+    ['Rapid Shot', 'Extra ranged attacks at a penalty to accuracy.', F + 'Rapid Shot'],
+    ['Sniper Shot', 'A precise, high-damage ranged shot.', F + 'Sniper Shot'],
+    ['Dueling', 'Better defense and attack when using one blade.', F + 'Dueling'],
+    ['Two-Weapon Fighting', 'Fight with two weapons at reduced penalties.', F + 'Two-Weapon Fighting'],
+    ['Toughness', 'Extra vitality at every level.', F + 'Toughness'],
+    ["Scoundrel's Luck", 'Bonus to defense and saves from pure luck.', F + "Scoundrel's Luck"],
+    ['Conditioning', 'Higher vitality, saves and recovery.', F + 'Conditioning'],
+    ['Jedi Defense', 'Bonus to defense for Jedi in lightsaber combat.', F + 'Jedi Defense'],
+    ['Force Focus', 'Resist Force-draining effects and bolster Force use.', F + 'Force Focus'],
+    ['Force Immunity', 'Resist Force powers such as fear, stun and paralysis.', F + 'Force Immunity'],
+    ['Empathy', 'Gain bonuses from the strength of your allies.', F + 'Empathy'],
+    ['Gear Head', 'Bonus to Computer Use and Repair.', F + 'Gear Head'],
+    ['Battle Meditation', 'Boost an entire party with a Force aura.', F + 'Battle Meditation']],
+  'Force power': [
+    ['Affect Mind', 'Clouds a target and weakens their will to fight.', P + 'Affect Mind'],
+    ['Burst of Speed', 'Move and act at high speed for a short time.', P + 'Burst of Speed'],
+    ['Choke', 'Squeezes a target with the Force, damaging and stunning.', P + 'Choke'],
+    ['Cure', 'A basic Force healing power.', P + 'Cure'],
+    ['Drain Life', 'Drains an enemy to restore your own vitality.', P + 'Drain Life'],
+    ['Fear', 'Terrifies enemies so they flee or freeze.', P + 'Fear'],
+    ['Force Armor', 'Wraps the user in a Force barrier that absorbs damage.', P + 'Force Armor'],
+    ['Force Aura', 'Boosts defense and saves with a Force aura.', P + 'Force Aura'],
+    ['Force Breach', 'Strikes at an enemy’s Force connection and defenses.', P + 'Force Breach'],
+    ['Force Lightning', 'Blasts enemies with lightning from the dark side.', P + 'Force Lightning'],
+    ['Force Push', 'Hurls a target away with a telekinetic shove.', P + 'Force Push'],
+    ['Force Shield', 'Protects against damage for a short time.', P + 'Force Shield'],
+    ['Force Storm', 'A swirling storm of Force energy that hits everyone nearby.', P + 'Force Storm'],
+    ['Force Valor', 'Boosts allies’ physical abilities.', P + 'Force Valor'],
+    ['Force Wave', 'Knocks back and damages nearby enemies.', P + 'Force Wave'],
+    ['Force Whirlwind', 'Lifts a target into the air, helpless.', P + 'Force Whirlwind'],
+    ['Heal', 'A stronger Force healing power than Cure.', P + 'Heal'],
+    ['Horror', 'Instills terror in a target, hindering them.', P + 'Horror']]
 };
+
 const sh = n => SpreadsheetApp.getActiveSpreadsheet().getSheetByName(n);
 const rows = s => sh(s).getDataRange().getValues().slice(1).filter(r => r[0] !== '');
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const out = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+// First empty row judged by column A only, so spilled formula cells in other columns are ignored.
+function nextRow(s) {
+  const n = s.getRange(1, 1, s.getMaxRows(), 1).getValues().filter(r => r[0] !== '').length + 1;
+  if (n > s.getMaxRows()) s.insertRowAfter(s.getMaxRows());
+  return n;
+}
+// StrategyWiki icon URL: MediaWiki stores files under /<md5[0]>/<md5[0..1]>/ of the underscored filename.
+function wiki(name) {
+  if (!name) return '';
+  const f = name.replace(/ /g, '_') + '.png';
+  const h = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, f, Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+  return 'https://cdn.wikimg.net/en/strategywiki/images/' + h[0] + '/' + h.slice(0, 2) + '/' + encodeURIComponent(f).replace(/'/g, '%27');
+}
 
 function setup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const defs = {
-    Characters: ['id', 'name', 'image', 'status', 'faction', 'race'],
-    Traits: ['id', 'category', 'name', 'image'],
+    Factions: ['id', 'name', 'image', 'description'],
+    Characters: ['id', 'name', 'image', 'status', 'faction_id', 'race', 'description', 'faction_name'],
+    Traits: ['id', 'category', 'name', 'image', 'description'],
     Elo: ['char_id', 'char_name', 'trait_id', 'trait_name', 'rating', 'n']
   };
   Object.entries(defs).forEach(([n, h]) => {
     const s = ss.getSheetByName(n) || ss.insertSheet(n);
     s.clear(); s.appendRow(h); s.setFrozenRows(1);
   });
+  const facs = Object.entries(FACTIONS).map(([f, d]) => [slug(f), f, scry(f + ' Charm'), d]);
+  facs.push(['independent', 'Independent', '', 'Characters that do not belong to a faction.']);
+  sh('Factions').getRange(2, 1, facs.length, 4).setValues(facs);
   const chars = [];
-  Object.entries(FACTIONS).forEach(([f, races]) => races.forEach(r => chars.push([
-    slug(f + ' ' + r), f + ' ' + r,
-    'https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(f + ' Charm') + '&format=image&version=art_crop',
-    'approved', f, r])));
-  sh('Characters').getRange(2, 1, chars.length, 6).setValues(chars);
+  Object.entries(CARDS).forEach(([f, races]) => Object.entries(races).forEach(([r, card]) =>
+    chars.push([slug(f + ' ' + r), f + ' ' + r, scry(card), 'approved', slug(f), r, ''])));
+  sh('Characters').getRange(2, 1, chars.length, 7).setValues(chars);
   const traits = [];
-  Object.entries(TRAITS).forEach(([c, l]) => l.forEach(t => traits.push([slug(c) + '-' + slug(t), c, t, ''])));
-  sh('Traits').getRange(2, 1, traits.length, 4).setValues(traits);
+  Object.entries(TRAITS).forEach(([c, l]) => l.forEach(([n, d, icon]) => traits.push([slug(c) + '-' + slug(n), c, n, wiki(icon), d])));
+  sh('Traits').getRange(2, 1, traits.length, 5).setValues(traits);
   // Readable names: one self-filling formula per column (header + lookup for every row below).
+  sh('Characters').getRange('H1').setFormula('={"faction_name";ARRAYFORMULA(IF(E2:E="","",IFERROR(VLOOKUP(E2:E,Factions!A:B,2,FALSE),"?")))}');
   const e = sh('Elo');
   e.getRange('B1').setFormula('={"char_name";ARRAYFORMULA(IF(A2:A="","",IFERROR(VLOOKUP(A2:A,Characters!A:B,2,FALSE),"?")))}');
   e.getRange('D1').setFormula('={"trait_name";ARRAYFORMULA(IF(C2:C="","",IFERROR(VLOOKUP(C2:C,Traits!A:C,3,FALSE),"?")))}');
@@ -59,8 +157,9 @@ function doGet() {
   const elo = {};
   rows('Elo').forEach(r => { (elo[r[0]] = elo[r[0]] || {})[r[2]] = [r[4], r[5]]; });
   return out({
-    chars: rows('Characters').filter(r => r[3] === 'approved').map(r => ({ id: r[0], name: r[1], image: r[2], faction: r[4], race: r[5] })),
-    traits: rows('Traits').map(r => ({ id: r[0], category: r[1], name: r[2], image: r[3] })),
+    factions: rows('Factions').map(r => ({ id: r[0], name: r[1], image: r[2], description: r[3] })),
+    chars: rows('Characters').filter(r => r[3] === 'approved').map(r => ({ id: r[0], name: r[1], image: r[2], faction: r[4], race: r[5], description: r[6] })),
+    traits: rows('Traits').map(r => ({ id: r[0], category: r[1], name: r[2], image: r[3], description: r[4] })),
     elo
   });
 }
@@ -73,31 +172,56 @@ function doPost(e) {
     if (b.action === 'addCharacter') return out(addChar(b));
     const tok = PropertiesService.getScriptProperties().getProperty('ADMIN_TOKEN');
     if (!tok || b.token !== tok) return out({ error: 'unauthorized' });
-    if (b.action === 'pending')
-      return out({ pending: rows('Characters').filter(r => r[3] === 'pending').map(r => ({ id: r[0], name: r[1], image: r[2], faction: r[4] })) });
-    if (b.action === 'review') {
-      const s = sh('Characters'), v = s.getDataRange().getValues();
-      for (let i = 1; i < v.length; i++) if (v[i][0] === b.id && v[i][3] === 'pending')
-        s.getRange(i + 1, 4).setValue(b.decision === 'approved' ? 'approved' : 'rejected');
-      return out({ ok: true });
+    if (b.action === 'pending') {
+      const fn = {}; rows('Factions').forEach(r => { fn[r[0]] = r[1]; });
+      return out({ pending: rows('Characters').filter(r => r[3] === 'pending').map(r => ({
+        id: r[0], name: r[1], image: r[2],
+        faction: String(r[4]).indexOf('new:') === 0 ? 'NEW: ' + String(r[4]).slice(4) : (fn[r[4]] || r[4]) })) });
     }
+    if (b.action === 'review') return out(review(b));
     return out({ error: 'bad action' });
   } finally { lock.releaseLock(); }
+}
+
+function review(b) {
+  const s = sh('Characters'), v = s.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (v[i][0] !== b.id || v[i][3] !== 'pending') continue;
+    if (b.decision !== 'approved') { s.getRange(i + 1, 4).setValue('rejected'); break; }
+    let f = String(v[i][4]);
+    if (f.indexOf('new:') === 0) {                    // create the faction only now that a human approved it
+      const nm = f.slice(4), fs = rows('Factions');
+      const ex = fs.find(r => String(r[1]).toLowerCase() === nm.toLowerCase());
+      f = ex ? ex[0] : (fs.some(r => r[0] === slug(nm)) ? slug(nm) + '-' + Utilities.getUuid().slice(0, 4) : slug(nm));
+      if (!ex) sh('Factions').appendRow([f, nm, '', '']);
+      s.getRange(i + 1, 5).setValue(f);
+    }
+    s.getRange(i + 1, 4).setValue('approved');
+    break;
+  }
+  return { ok: true };
 }
 
 function addChar(b) {
   if (b.website) return { ok: true }; // honeypot
   const name = String(b.name || '').trim(), image = String(b.image || '').trim();
-  let faction = String(b.faction || '').trim() || 'Independent';
   if (name.length < 2 || name.length > 40) return { error: 'Name must be 2-40 characters.' };
-  if (faction.length > 30) return { error: 'Faction name must be 30 characters or fewer.' };
   if (!/^https:\/\/[^\s"'<>]{5,400}$/.test(image)) return { error: 'Image must be an https URL.' };
-  const all = rows('Characters');
+  const all = rows('Characters'), facs = rows('Factions');
   if (all.filter(r => r[3] === 'pending').length >= 50) return { error: 'Queue is full. Try again later.' };
   if (all.some(r => String(r[1]).toLowerCase() === name.toLowerCase() && r[3] !== 'rejected')) return { error: 'That name already exists.' };
-  const known = all.find(r => String(r[4]).toLowerCase() === faction.toLowerCase());
-  if (known) faction = known[4]; // reuse existing spelling
-  sh('Characters').appendRow([slug(name) + '-' + Utilities.getUuid().slice(0, 4), name, image, 'pending', faction, '']);
+  let fid = 'independent';
+  const nf = String(b.newFaction || '').trim();
+  if (nf) {
+    if (nf.length > 30) return { error: 'Faction name must be 30 characters or fewer.' };
+    const ex = facs.find(r => String(r[1]).toLowerCase() === nf.toLowerCase());
+    fid = ex ? ex[0] : 'new:' + nf;
+  } else if (b.faction) {
+    if (!facs.some(r => r[0] === b.faction)) return { error: 'Unknown faction.' };
+    fid = b.faction;
+  }
+  const s = sh('Characters'), r = nextRow(s);
+  s.getRange(r, 1, 1, 7).setValues([[slug(name) + '-' + Utilities.getUuid().slice(0, 4), name, image, 'pending', fid, '', '']]);
   return { ok: true };
 }
 
