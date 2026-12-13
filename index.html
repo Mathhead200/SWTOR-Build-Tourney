@@ -123,7 +123,7 @@ function draw(n) {
 }
 
 // ---- Play ----
-const card = (c, extra = '') => `<div class="card" style="--g:${fc(fname(c.faction))}" ${extra}>${img(c.image)}<b>${esc(c.name)}</b></div>`;
+const card = (c, extra = '', tag = '') => `<div class="card" style="--g:${fc(fname(c.faction))}" ${extra}>${img(c.image)}<b>${tag}${esc(c.name)}</b></div>`;
 
 function newCluster() {
   if (chars.length < 4 || !traits.length) { $('#meta').textContent = 'Not enough characters or traits yet.'; return; }
@@ -141,7 +141,7 @@ function next() {
   const quit = `<div class="row"><button id="quit">End early and see standings</button></div>`;
   if (mode === 'duel') {
     const [A, B] = draw(2);
-    st.innerHTML = `${head}<p>Who is the better fit?</p><div class="pair">${card(A)}${card(B)}</div>
+    st.innerHTML = `${head}<p>Who is the better fit?</p><div class="pair">${card(A, '', 'A. ')}${card(B, '', 'B. ')}</div>
       <div class="row">${[['A wins',1],['A, barely',.75],['Tie',.5],['B, barely',.25],['B wins',0]].map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, B.id, key, +b.dataset.s, 24); done(); });
   } else if (mode === 'rate') {
