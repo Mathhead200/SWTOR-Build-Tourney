@@ -18,7 +18,7 @@ const call = async body => (await fetch(API_URL, { method: 'POST', body: JSON.st
 async function refresh() {
   const r = await call({ action: 'pending' });
   if (r.error) return $('#list').textContent = r.error;
-  $('#list').innerHTML = r.pending.length ? r.pending.map(p => `<div class="item"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><br>${esc(p.guild)}</div>
+  $('#list').innerHTML = r.pending.length ? r.pending.map(p => `<div class="item"><img src="${esc(p.image)}" alt=""><div><b>${esc(p.name)}</b><br>Faction: ${esc(p.faction)}</div>
     <button data-id="${esc(p.id)}" data-d="approved">Approve</button><button data-id="${esc(p.id)}" data-d="rejected">Reject</button></div>`).join('') : 'Nothing pending.';
   document.querySelectorAll('[data-id]').forEach(b => b.onclick = async () => { b.disabled = true; await call({ action: 'review', id: b.dataset.id, decision: b.dataset.d }); refresh(); });
 }

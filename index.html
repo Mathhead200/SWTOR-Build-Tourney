@@ -12,8 +12,8 @@
 h1,h2{font-family:Cinzel,serif;font-weight:600;margin:0}h1{font-size:1.3rem}h2{font-size:1.5rem;margin:.5rem 0}
 header{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem;border-bottom:1px solid var(--line);flex-wrap:wrap}
 main{max-width:860px;margin:0 auto;padding:1rem}
-button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.55rem .9rem;cursor:pointer}
-button:hover,button.on{border-color:var(--ink)}button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.55rem .9rem;cursor:pointer}
+button:hover,button.on{border-color:var(--ink)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}.row button{flex:1 1 auto}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}.quad{display:grid;grid-template-columns:repeat(2,1fr);gap:.75rem}
 .card{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--g);border-radius:8px;overflow:hidden;position:relative}
@@ -21,14 +21,18 @@ button:hover,button.on{border-color:var(--ink)}button:focus-visible,input:focus-
 .card b{display:block;padding:.5rem .75rem}.card.sel{outline:2px solid var(--g)}
 .badge{position:absolute;top:.5rem;left:.5rem;background:var(--g);color:#000;border-radius:50%;width:1.8rem;height:1.8rem;display:grid;place-items:center;font-weight:600}
 .single{max-width:340px;margin:0 auto}.mute{color:var(--mute)}
-table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid var(--line);text-align:left}td:nth-child(n+2){text-align:right}
-label{display:block;margin:.75rem 0 .25rem}input{width:100%;font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px}
-.hp{position:absolute;left:-9999px}
+.th{display:flex;align-items:center;gap:.5rem}.th img{width:2.25rem;height:2.25rem;object-fit:cover;border-radius:4px;background:var(--line)}
+.ti{width:3rem;height:3rem;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:.5rem}
+table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px solid var(--line);text-align:left}td:nth-child(n+3),th:nth-child(n+3){text-align:right}
+td:first-child{color:var(--mute);width:2rem}tr.dim td{color:var(--mute)}
+label{display:block;margin:.75rem 0 .25rem}input,main select{width:100%}
+input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+#standings select{width:auto;max-width:100%}.hp{position:absolute;left:-9999px}
 </style>
 </head>
 <body>
 <header><h1>Ravnica × KOTOR</h1>
-<nav class="row" style="margin:0"><button data-v="play" class="on">Play</button><button data-v="add">Add a character</button></nav></header>
+<nav class="row" style="margin:0"><button data-v="play" class="on">Play</button><button data-v="standings">Standings</button><button data-v="add">Add a character</button></nav></header>
 
 <main id="play">
   <div class="row" id="modes">
@@ -38,12 +42,28 @@ label{display:block;margin:.75rem 0 .25rem}input{width:100%;font:inherit;padding
   <div id="stage"></div>
 </main>
 
+<main id="standings" hidden>
+  <h2>Standings</h2>
+  <div class="row">
+    <select id="sv" aria-label="View">
+      <option value="char">Character: all traits</option>
+      <option value="trait">Trait: all characters</option>
+      <option value="faction">Faction: all traits</option>
+      <option value="traitf">Trait: all factions</option>
+    </select>
+    <select id="se" aria-label="Subject"></select>
+    <select id="sa" aria-label="Aggregate"><option value="mean">Mean</option><option value="median">Median</option><option value="max">Max</option></select>
+  </div>
+  <div id="stbl"></div>
+</main>
+
 <main id="add" hidden>
   <h2>Add a character</h2>
   <p class="mute">Submissions are reviewed before they join the tournament.</p>
   <label for="n">Name</label><input id="n" maxlength="40" placeholder="Selesnya Loxodon">
   <label for="i">Image URL (https)</label><input id="i" placeholder="https://…">
-  <label for="g">Guild (optional)</label><input id="g" maxlength="20" placeholder="Selesnya">
+  <label for="f">Faction</label><select id="f"></select>
+  <input id="fn" maxlength="30" placeholder="New faction name" hidden aria-label="New faction name">
   <input class="hp" id="w" tabindex="-1" autocomplete="off" aria-hidden="true">
   <div class="row"><button id="sub">Submit for review</button></div>
   <p id="addmsg"></p>
@@ -51,28 +71,21 @@ label{display:block;margin:.75rem 0 .25rem}input{width:100%;font:inherit;padding
 
 <script src="config.js"></script>
 <script>
-const T = {
-  'Base class': ['Scoundrel', 'Scout', 'Soldier'],
-  'Jedi class': ['Jedi Guardian', 'Jedi Sentinel', 'Jedi Consular'],
-  'Prestige class': ['Weapon Master', 'Jedi Watchman', 'Jedi Master', 'Sith Marauder', 'Sith Assassin', 'Sith Lord'],
-  'Stat': ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'],
-  'Ability': ['Computer Use', 'Demolitions', 'Stealth', 'Awareness', 'Persuade', 'Repair', 'Security', 'Treat Injury'],
-  'Feat': ['Power Attack', 'Critical Strike', 'Flurry', 'Rapid Shot', 'Sniper Shot', 'Dueling', 'Two-Weapon Fighting', 'Toughness', 'Implant', 'Conditioning', 'Jedi Defense', 'Force Focus', 'Force Immunity', 'Empathy', 'Gear Head', 'Caution'],
-  'Force power': ['Force Push', 'Force Jump', 'Force Lightning', 'Force Drain', 'Force Valor', 'Force Speed', 'Force Heal', 'Force Barrier', 'Force Mind', 'Affect Mind', 'Force Stun', 'Force Wave', 'Force Storm', 'Force Scream', 'Force Whirlwind', 'Battle Meditation']
-};
 const GC = {Azorius:'#7fb2e5',Boros:'#e0b13a',Dimir:'#4a5a98',Golgari:'#6b8a3a',Gruul:'#c4623a',Izzet:'#5b6fe0',Orzhov:'#b9b29a',Rakdos:'#b8243a',Selesnya:'#8cc063',Simic:'#2fb5a8'};
+const fc = f => GC[f] || `hsl(${[...String(f)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 55% 55%)`;
 const BASE = 1500, PRELIM = 20, TEMP = 200, N = 10;
-const ALL = Object.entries(T).flatMap(([c, l]) => l.map(t => ({ c, t, key: c + ': ' + t })));
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let chars = [], elo = {}, queue = [], mode = 'duel', cl = null;
+let chars = [], traits = [], elo = {}, queue = [], mode = 'duel', cl = null;
 
 const get = (id, k) => (elo[id] && elo[id][k]) || [BASE, 0];
 const put = (id, k, v) => ((elo[id] = elo[id] || {})[k] = v);
 const pick = (a, w) => { let r = Math.random() * w.reduce((x, y) => x + y, 0); for (let i = 0; i < a.length; i++) if ((r -= w[i]) < 0) return a[i]; return a[a.length - 1]; };
+const factions = () => [...new Set(chars.map(c => c.faction).filter(Boolean))].sort();
+const img = (u, cls) => u ? `<img ${cls ? `class="${cls}" ` : ''}src="${esc(u)}" alt="" onerror="this.style.visibility='hidden'">` : '';
 
 // ---- API ----
-async function load() { ({ chars, elo } = await (await fetch(API_URL)).json()); }
+async function load() { ({ chars, traits, elo } = await (await fetch(API_URL)).json()); }
 const post = async (body, keep) => (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body), keepalive: !!keep })).json();
 async function flush(keep) {
   if (!queue.length) return;
@@ -96,7 +109,7 @@ function upd(a, b, key, s, K) {
 
 // ---- Pairing: after PRELIM matches, opponents drawn with Boltzmann weight exp(-|dR|/TEMP) + floor ----
 function draw(n) {
-  const k = cl.tr.key;
+  const k = cl.tr.id;
   let pool = [...chars];
   const a = pick(pool, pool.map(c => 1 / (1 + get(c.id, k)[1])));
   const [ra, na] = get(a.id, k), out = [a];
@@ -108,35 +121,36 @@ function draw(n) {
   return out;
 }
 
-// ---- UI ----
-const card = (c, extra = '') => `<div class="card" style="--g:${GC[c.guild] || '#888'}" ${extra}><img src="${esc(c.image)}" alt="" onerror="this.style.visibility='hidden'"><b>${esc(c.name)}</b></div>`;
+// ---- Play ----
+const card = (c, extra = '') => `<div class="card" style="--g:${fc(c.faction)}" ${extra}>${img(c.image)}<b>${esc(c.name)}</b></div>`;
 
 function newCluster() {
-  if (chars.length < 4) { $('#meta').textContent = 'Not enough characters yet.'; return; }
-  const w = ALL.map(x => 1 / (1 + chars.reduce((s, c) => s + get(c.id, x.key)[1], 0) / chars.length));
-  cl = { tr: pick(ALL, w), left: N, ids: new Set() };
+  if (chars.length < 4 || !traits.length) { $('#meta').textContent = 'Not enough characters or traits yet.'; return; }
+  const w = traits.map(x => 1 / (1 + chars.reduce((s, c) => s + get(c.id, x.id)[1], 0) / chars.length));
+  cl = { tr: pick(traits, w), left: N, ids: new Set() };
   next();
 }
 
 function next() {
   if (cl.left <= 0) return finish();
-  const { c, t, key } = cl.tr, st = $('#stage');
-  $('#meta').textContent = `${c}. Question ${N - cl.left + 1} of ${N}`;
+  const { category, name, image, id: key } = cl.tr, st = $('#stage');
+  $('#meta').textContent = `${category}. Question ${N - cl.left + 1} of ${N}`;
   const done = () => { cl.left--; next(); };
+  const head = `<h2>${img(image, 'ti')}${esc(name)}</h2>`;
   const quit = `<div class="row"><button id="quit">End early and see standings</button></div>`;
   if (mode === 'duel') {
     const [A, B] = draw(2);
-    st.innerHTML = `<h2>${esc(t)}</h2><p>Who is the better fit?</p><div class="pair">${card(A)}${card(B)}</div>
+    st.innerHTML = `${head}<p>Who is the better fit?</p><div class="pair">${card(A)}${card(B)}</div>
       <div class="row">${[['A wins',1],['A, barely',.75],['Tie',.5],['B, barely',.25],['B wins',0]].map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, B.id, key, +b.dataset.s, 24); done(); });
   } else if (mode === 'rate') {
     const [A] = draw(1);
-    st.innerHTML = `<h2>${esc(t)}</h2><p>How well does this character fit? 1 is not at all, 5 is perfectly.</p><div class="single">${card(A)}</div>
+    st.innerHTML = `${head}<p>How well does this character fit? 1 is not at all, 5 is perfectly.</p><div class="single">${card(A)}</div>
       <div class="row">${[1,2,3,4,5].map(n => `<button data-s="${n}">${n}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, null, key, (+b.dataset.s - 1) / 4, 12); done(); });
   } else {
     const cs = draw(4), order = [];
-    st.innerHTML = `<h2>${esc(t)}</h2><p>Tap the characters from best fit to worst fit.</p><div class="quad">${cs.map((x, i) => card(x, `data-i="${i}" tabindex="0"`)).join('')}</div>${quit}`;
+    st.innerHTML = `${head}<p>Tap the characters from best fit to worst fit.</p><div class="quad">${cs.map((x, i) => card(x, `data-i="${i}" tabindex="0"`)).join('')}</div>${quit}`;
     const paint = () => st.querySelectorAll('.card').forEach(el => { const p = order.indexOf(+el.dataset.i); el.classList.toggle('sel', p >= 0); el.querySelector('.badge')?.remove(); if (p >= 0) el.insertAdjacentHTML('afterbegin', `<span class="badge">${p + 1}</span>`); });
     st.querySelectorAll('.card').forEach(el => el.onclick = () => {
       const i = +el.dataset.i, p = order.indexOf(i);
@@ -154,32 +168,69 @@ function next() {
 async function finish() {
   $('#stage').innerHTML = '<p class="mute">Saving…</p>';
   await flush();
-  const k = cl.tr.key;
+  const k = cl.tr.id;
   const rows = chars.filter(c => cl.ids.has(c.id)).sort((a, b) => get(b.id, k)[0] - get(a.id, k)[0]);
-  $('#meta').textContent = 'Standings';
-  $('#stage').innerHTML = `<h2>${esc(cl.tr.t)}</h2><table><tr><th>Character</th><th>Rating</th><th>Matches</th></tr>
-    ${rows.map(c => `<tr><td>${esc(c.name)}</td><td>${Math.round(get(c.id, k)[0])}</td><td>${get(c.id, k)[1]}</td></tr>`).join('')}</table>
+  $('#meta').textContent = 'Standings for this round';
+  $('#stage').innerHTML = `<h2>${img(cl.tr.image, 'ti')}${esc(cl.tr.name)}</h2><table><tr><th></th><th>Character</th><th>Rating</th><th>Matches</th></tr>
+    ${rows.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.name)}</td><td>${Math.round(get(c.id, k)[0])}</td><td>${get(c.id, k)[1]}</td></tr>`).join('')}</table>
     <div class="row"><button id="again">Next ${N} questions</button></div>`;
   $('#again').onclick = newCluster;
 }
 
+// ---- Standings ----
+const AGG = {
+  mean: a => a.reduce((x, y) => x + y, 0) / a.length,
+  median: a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; },
+  max: a => Math.max(...a)
+};
+function fillSubjects() {
+  const v = $('#sv').value, opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  const byCat = () => [...new Set(traits.map(t => t.category))].map(c => `<optgroup label="${esc(c)}">${traits.filter(t => t.category === c).map(t => opt(t.id, t.name)).join('')}</optgroup>`).join('');
+  $('#se').innerHTML = v === 'char' ? [...chars].sort((a, b) => a.name.localeCompare(b.name)).map(c => opt(c.id, c.name)).join('')
+    : v === 'faction' ? factions().map(f => opt(f, f)).join('') : byCat();
+  $('#sa').hidden = v === 'char' || v === 'trait';
+  renderStandings();
+}
+function renderStandings() {
+  const v = $('#sv').value, s = $('#se').value, agg = AGG[$('#sa').value];
+  const isAgg = v === 'faction' || v === 'traitf';
+  const rated = (list, k) => list.map(c => get(c.id, k)).filter(x => x[1] > 0);
+  let items = [];   // {name, sub, image, r, n}
+  if (v === 'char') items = traits.map(t => { const [r, n] = get(s, t.id); return { name: t.name, sub: t.category, image: t.image, r, n }; });
+  else if (v === 'trait') items = chars.map(c => { const [r, n] = get(c.id, s); return { name: c.name, sub: c.faction, image: c.image, r, n }; });
+  else if (v === 'faction') items = traits.map(t => { const m = rated(chars.filter(c => c.faction === s), t.id); return { name: t.name, sub: t.category, image: t.image, r: m.length ? agg(m.map(x => x[0])) : BASE, n: m.length }; });
+  else items = factions().map(f => { const m = rated(chars.filter(c => c.faction === f), s); return { name: f, sub: '', image: '', r: m.length ? agg(m.map(x => x[0])) : BASE, n: m.length }; });
+  items.sort((a, b) => (b.n > 0) - (a.n > 0) || b.r - a.r);
+  let rank = 0;
+  $('#stbl').innerHTML = `<table><tr><th></th><th>${v === 'char' || v === 'faction' ? 'Trait' : v === 'trait' ? 'Character' : 'Faction'}</th><th>${isAgg ? $('#sa').value : 'Rating'}</th><th>${isAgg ? 'Characters rated' : 'Matches'}</th></tr>
+    ${items.map(x => `<tr class="${x.n ? '' : 'dim'}"><td>${x.n ? ++rank : ''}</td><td><div class="th">${img(x.image)}<span>${esc(x.name)} <span class="mute">${esc(x.sub)}</span></span></div></td><td>${x.n ? Math.round(x.r) : '–'}</td><td>${x.n}</td></tr>`).join('')}</table>`;
+}
+$('#sv').onchange = fillSubjects; $('#se').onchange = renderStandings; $('#sa').onchange = renderStandings;
+
+// ---- Navigation, add form ----
 document.querySelectorAll('#modes button').forEach(b => b.onclick = async () => {
   document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b));
   mode = b.dataset.m; if (cl) await flush(); newCluster();
 });
-document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => {
+document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = async () => {
   document.querySelectorAll('nav [data-v]').forEach(x => x.classList.toggle('on', x === b));
-  $('#play').hidden = b.dataset.v !== 'play'; $('#add').hidden = b.dataset.v !== 'add';
+  ['play', 'standings', 'add'].forEach(id => $('#' + id).hidden = id !== b.dataset.v);
+  if (b.dataset.v === 'standings') { await flush(); fillSubjects(); }
 });
+function fillFactions() {
+  $('#f').innerHTML = `<option value="">No faction (Independent)</option>${factions().map(f => `<option>${esc(f)}</option>`).join('')}<option value="__new">New faction…</option>`;
+}
+$('#f').onchange = () => { $('#fn').hidden = $('#f').value !== '__new'; };
 $('#sub').onclick = async () => {
   const m = $('#addmsg'); m.textContent = 'Submitting…';
+  const faction = $('#f').value === '__new' ? $('#fn').value : $('#f').value;
   try {
-    const r = await post({ action: 'addCharacter', name: $('#n').value, image: $('#i').value, guild: $('#g').value, website: $('#w').value });
+    const r = await post({ action: 'addCharacter', name: $('#n').value, image: $('#i').value, faction, website: $('#w').value });
     m.textContent = r.error || 'Submitted. It will appear once approved.';
-    if (!r.error) ['#n', '#i', '#g'].forEach(s => $(s).value = '');
+    if (!r.error) ['#n', '#i', '#fn'].forEach(s => $(s).value = '');
   } catch (e) { m.textContent = 'Could not reach the server. Try again.'; }
 };
-load().then(newCluster).catch(() => $('#meta').textContent = 'Could not load data. Check API_URL in config.js.');
+load().then(() => { fillFactions(); newCluster(); }).catch(() => $('#meta').textContent = 'Could not load data. Check API_URL in config.js.');
 </script>
 </body>
 </html>
