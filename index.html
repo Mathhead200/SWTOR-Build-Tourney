@@ -27,7 +27,8 @@ table{width:100%;border-collapse:collapse}td,th{padding:.4rem;border-bottom:1px 
 td:first-child{color:var(--mute);width:2rem}tr.dim td{color:var(--mute)}
 label{display:block;margin:.75rem 0 .25rem}input,main select{width:100%}
 input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px}
-#standings select{width:auto;max-width:100%}.hp{position:absolute;left:-9999px}
+.ctl{display:flex;flex-direction:column;gap:.15rem;margin:0;font-size:.85rem;color:var(--mute)}.ctl[hidden]{display:none}
+#standings select,#tsel{width:auto;max-width:100%}.hp{position:absolute;left:-9999px}
 </style>
 </head>
 <body>
@@ -38,6 +39,7 @@ input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border
   <div class="row" id="modes">
     <button data-m="duel" class="on">Duel</button><button data-m="rate">Rate one</button><button data-m="rank">Rank four</button>
   </div>
+  <div class="row"><label class="ctl">Trait to play<select id="tsel"></select></label></div>
   <p class="mute" id="meta">Loading…</p>
   <div id="stage"></div>
 </main>
@@ -45,14 +47,16 @@ input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border
 <main id="standings" hidden>
   <h2>Standings</h2>
   <div class="row">
-    <select id="sv" aria-label="View">
-      <option value="char">Character: all traits</option>
-      <option value="trait">Trait: all characters</option>
-      <option value="faction">Faction: all traits</option>
-      <option value="traitf">Trait: all factions</option>
-    </select>
-    <select id="se" aria-label="Subject"></select>
-    <select id="sa" aria-label="Aggregate"><option value="mean">Mean</option><option value="median">Median</option><option value="max">Max</option></select>
+    <label class="ctl">What do you want to see?
+      <select id="sv">
+        <option value="char">One character: how every trait ranks for them</option>
+        <option value="trait">One trait: how every character ranks</option>
+        <option value="faction">One faction: how every trait ranks for them</option>
+        <option value="traitf">One trait: how every faction ranks</option>
+      </select></label>
+    <label class="ctl"><span id="sel">Character</span><select id="se"></select></label>
+    <label class="ctl" id="sac">Combine a faction's characters by
+      <select id="sa"><option value="mean">Mean (average)</option><option value="median">Median (middle)</option><option value="max">Max (best member)</option></select></label>
   </div>
   <p class="mute" id="sdesc"></p>
   <div id="stbl"></div>
@@ -125,10 +129,23 @@ function draw(n) {
 // ---- Play ----
 const card = (c, extra = '', tag = '') => `<div class="card" style="--g:${fc(fname(c.faction))}" ${extra}>${img(c.image)}<b>${tag}${esc(c.name)}</b></div>`;
 
+// Within one round of N questions: no repeated characters (rate), no repeated matchup (duel),
+// and no two groups of four sharing 2+ characters (rank). Falls back to a repeat only if nothing fresh turns up.
+function fresh(n) {
+  const key = g => g.map(c => c.id).sort().join('|');
+  const ok = g => mode === 'rate' ? !cl.sets.some(x => x.ids.has(g[0].id))
+    : mode === 'duel' ? !cl.sets.some(x => x.key === key(g))
+    : cl.sets.every(x => g.filter(c => x.ids.has(c.id)).length < 2);
+  let g;
+  for (let i = 0; i < 60; i++) { g = draw(n); if (ok(g)) break; }
+  cl.sets.push({ key: key(g), ids: new Set(g.map(c => c.id)) });
+  return g;
+}
+
 function newCluster() {
   if (chars.length < 4 || !traits.length) { $('#meta').textContent = 'Not enough characters or traits yet.'; return; }
   const w = traits.map(x => 1 / (1 + chars.reduce((s, c) => s + get(c.id, x.id)[1], 0) / chars.length));
-  cl = { tr: pick(traits, w), left: N, ids: new Set() };
+  cl = { tr: traits.find(t => t.id === $('#tsel').value) || pick(traits, w), left: N, ids: new Set(), sets: [] };
   next();
 }
 
@@ -140,17 +157,17 @@ function next() {
   const head = `<h2>${img(image, 'ti')}${esc(name)}</h2>${description ? `<p class="mute">${esc(description)}</p>` : ''}`;
   const quit = `<div class="row"><button id="quit">End early and see standings</button></div>`;
   if (mode === 'duel') {
-    const [A, B] = draw(2);
+    const [A, B] = fresh(2);
     st.innerHTML = `${head}<p>Who is the better fit?</p><div class="pair">${card(A, '', 'A. ')}${card(B, '', 'B. ')}</div>
       <div class="row">${[['A wins',1],['A, barely',.75],['Tie',.5],['B, barely',.25],['B wins',0]].map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, B.id, key, +b.dataset.s, 24); done(); });
   } else if (mode === 'rate') {
-    const [A] = draw(1);
+    const [A] = fresh(1);
     st.innerHTML = `${head}<p>How well does this character fit? 1 is not at all, 5 is perfectly.</p><div class="single">${card(A)}</div>
       <div class="row">${[1,2,3,4,5].map(n => `<button data-s="${n}">${n}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, null, key, (+b.dataset.s - 1) / 4, 12); done(); });
   } else {
-    const cs = draw(4), order = [];
+    const cs = fresh(4), order = [];
     st.innerHTML = `${head}<p>Tap the characters from best fit to worst fit.</p><div class="quad">${cs.map((x, i) => card(x, `data-i="${i}" tabindex="0"`)).join('')}</div>${quit}`;
     const paint = () => st.querySelectorAll('.card').forEach(el => { const p = order.indexOf(+el.dataset.i); el.classList.toggle('sel', p >= 0); el.querySelector('.badge')?.remove(); if (p >= 0) el.insertAdjacentHTML('afterbegin', `<span class="badge">${p + 1}</span>`); });
     st.querySelectorAll('.card').forEach(el => el.onclick = () => {
@@ -184,12 +201,14 @@ const AGG = {
   median: a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; },
   max: a => Math.max(...a)
 };
+const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+const byCat = () => [...new Set(traits.map(t => t.category))].map(c => `<optgroup label="${esc(c)}">${traits.filter(t => t.category === c).map(t => opt(t.id, t.name)).join('')}</optgroup>`).join('');
 function fillSubjects() {
-  const v = $('#sv').value, opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
-  const byCat = () => [...new Set(traits.map(t => t.category))].map(c => `<optgroup label="${esc(c)}">${traits.filter(t => t.category === c).map(t => opt(t.id, t.name)).join('')}</optgroup>`).join('');
+  const v = $('#sv').value;
   $('#se').innerHTML = v === 'char' ? [...chars].sort((a, b) => a.name.localeCompare(b.name)).map(c => opt(c.id, c.name)).join('')
     : v === 'faction' ? facs.map(f => opt(f.id, f.name)).join('') : byCat();
-  $('#sa').hidden = v === 'char' || v === 'trait';
+  $('#sac').hidden = v === 'char' || v === 'trait';
+  $('#sel').textContent = { char: 'Character', trait: 'Trait', faction: 'Faction', traitf: 'Trait' }[v];
   renderStandings();
 }
 function renderStandings() {
@@ -220,6 +239,10 @@ document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = async () => {
   ['play', 'standings', 'add'].forEach(id => $('#' + id).hidden = id !== b.dataset.v);
   if (b.dataset.v === 'standings') { await flush(); fillSubjects(); }
 });
+function fillTraitSelect() {
+  $('#tsel').innerHTML = `<option value="">Random (favors least-played)</option>${byCat()}`;
+}
+$('#tsel').onchange = async () => { if (cl) await flush(); newCluster(); };
 function fillFactions() {
   $('#f').innerHTML = `${facs.map(f => `<option value="${esc(f.id)}"${f.id === 'independent' ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}<option value="__new">New faction…</option>`;
 }
@@ -233,7 +256,7 @@ $('#sub').onclick = async () => {
     if (!r.error) ['#n', '#i', '#fn'].forEach(s => $(s).value = '');
   } catch (e) { m.textContent = 'Could not reach the server. Try again.'; }
 };
-load().then(() => { fillFactions(); newCluster(); }).catch(() => $('#meta').textContent = 'Could not load data. Check API_URL in config.js.');
+load().then(() => { fillFactions(); fillTraitSelect(); newCluster(); }).catch(() => $('#meta').textContent = 'Could not load data. Check API_URL in config.js.');
 </script>
 </body>
 </html>

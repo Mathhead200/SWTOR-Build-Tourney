@@ -78,12 +78,8 @@ const TRAITS = {
     ['Toughness', 'Extra vitality at every level.', F + 'Toughness'],
     ["Scoundrel's Luck", 'Bonus to defense and saves from pure luck.', F + "Scoundrel's Luck"],
     ['Conditioning', 'Higher vitality, saves and recovery.', F + 'Conditioning'],
-    ['Jedi Defense', 'Bonus to defense for Jedi in lightsaber combat.', F + 'Jedi Defense'],
-    ['Force Focus', 'Resist Force-draining effects and bolster Force use.', F + 'Force Focus'],
-    ['Force Immunity', 'Resist Force powers such as fear, stun and paralysis.', F + 'Force Immunity'],
     ['Empathy', 'Gain bonuses from the strength of your allies.', F + 'Empathy'],
-    ['Gear Head', 'Bonus to Computer Use and Repair.', F + 'Gear Head'],
-    ['Battle Meditation', 'Boost an entire party with a Force aura.', F + 'Battle Meditation']],
+    ['Gear Head', 'Bonus to Computer Use and Repair.', F + 'Gear Head']],
   'Force power': [
     ['Affect Mind', 'Clouds a target and weakens their will to fight.', P + 'Affect Mind'],
     ['Burst of Speed', 'Move and act at high speed for a short time.', P + 'Burst of Speed'],
@@ -125,6 +121,12 @@ function wiki(name) {
 }
 
 function setup() {
+  if (sh('Characters') && rows('Characters').length)
+    throw new Error('Already set up. setup() would wipe all data including ratings, so it is blocked. To wipe on purpose, run wipeAndSetup().');
+  wipeAndSetup();
+}
+
+function wipeAndSetup() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const defs = {
     Factions: ['id', 'name', 'image', 'description'],
@@ -242,7 +244,12 @@ function applyMatches(ms) {
     if (B) { B[2] -= k * (s - e); B[3]++; }
     [A, B].forEach(c => { if (c) (touched[c[0]] = touched[c[0]] || {})[c[1]] = [c[2], c[3]]; });
   });
-  const vals = Object.values(map), s = sh('Elo');
+  writeElo(Object.values(map));
+  return { elo: touched };
+}
+
+function writeElo(vals) {
+  const s = sh('Elo');
   if (s.getMaxRows() < vals.length + 1) s.insertRowsAfter(s.getMaxRows(), vals.length + 1 - s.getMaxRows());
   const last = s.getMaxRows() - 1;
   [[1, 1], [3, 1], [5, 2]].forEach(([c, w]) => s.getRange(2, c, last, w).clearContent()); // never touches formula cols B, D
@@ -251,5 +258,20 @@ function applyMatches(ms) {
     s.getRange(2, 3, vals.length, 1).setValues(vals.map(v => [v[1]]));
     s.getRange(2, 5, vals.length, 2).setValues(vals.map(v => [v[2], v[3]]));
   }
-  return { elo: touched };
+}
+
+// One-time, non-destructive cleanup: removes traits that are granted automatically in game (not selectable in a build)
+// and the Elo rows for those traits. Everything else is left untouched. Safe to run more than once.
+const REMOVED_TRAITS = ['feat-jedi-defense', 'feat-force-focus', 'feat-force-immunity', 'feat-battle-meditation'];
+function removeUnselectableTraits() {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const t = sh('Traits'), tv = t.getDataRange().getValues().slice(1).filter(r => r[0] !== '');
+    const tk = tv.filter(r => REMOVED_TRAITS.indexOf(r[0]) < 0);
+    t.getRange(2, 1, t.getMaxRows() - 1, 5).clearContent();
+    if (tk.length) t.getRange(2, 1, tk.length, 5).setValues(tk);
+    const ev = rows('Elo'), ek = ev.filter(r => REMOVED_TRAITS.indexOf(r[2]) < 0);
+    writeElo(ek.map(r => [r[0], r[2], r[4], r[5]]));
+    Logger.log('Removed ' + (tv.length - tk.length) + ' traits and ' + (ev.length - ek.length) + ' Elo rows. Kept ' + tk.length + ' traits and ' + ek.length + ' Elo rows.');
+  } finally { lock.releaseLock(); }
 }
