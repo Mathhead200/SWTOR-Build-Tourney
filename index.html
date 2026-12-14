@@ -129,45 +129,68 @@ function draw(n) {
 // ---- Play ----
 const card = (c, extra = '', tag = '') => `<div class="card" style="--g:${fc(fname(c.faction))}" ${extra}>${img(c.image)}<b>${tag}${esc(c.name)}</b></div>`;
 
-// Within one round of N questions: no repeated characters (rate), no repeated matchup (duel),
-// and no two groups of four sharing 2+ characters (rank). Falls back to a repeat only if nothing fresh turns up.
-function fresh(n) {
-  const key = g => g.map(c => c.id).sort().join('|');
-  const ok = g => mode === 'rate' ? !cl.sets.some(x => x.ids.has(g[0].id))
-    : mode === 'duel' ? !cl.sets.some(x => x.key === key(g))
-    : cl.sets.every(x => g.filter(c => x.ids.has(c.id)).length < 2);
-  let g;
-  for (let i = 0; i < 60; i++) { g = draw(n); if (ok(g)) break; }
-  cl.sets.push({ key: key(g), ids: new Set(g.map(c => c.id)) });
-  return g;
+// ---- Round planning ----
+// Every candidate match gets an "expert score": 60% quality (how highly the participants rank for this trait)
+// plus 40% closeness (how evenly matched they are). The round is then 5 showcase matches (top quarter of candidates),
+// 3 solid ones (rest of the top half) and 2 below-average ones, delivered best-first.
+// Repeat rules per round: rate = no repeated character, duel = no repeated matchup, rank = no two groups sharing 2+ characters.
+const key = g => g.map(c => c.id).sort().join('|');
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const compatible = (g, sets) => mode === 'rate' ? !sets.some(x => x.ids.has(g[0].id))
+  : mode === 'duel' ? !sets.some(x => x.key === key(g))
+  : sets.every(x => g.filter(c => x.ids.has(c.id)).length < 2);
+function planMatches() {
+  const k = cl.tr.id, n = { duel: 2, rate: 1, rank: 4 }[mode];
+  const rs = chars.map(c => get(c.id, k)[0]);
+  const pct = r => (rs.filter(x => x < r).length + .5 * rs.filter(x => x === r).length) / rs.length;
+  const score = g => {
+    const r = g.map(c => get(c.id, k)[0]), q = r.reduce((a, b) => a + pct(b), 0) / r.length;
+    const close = n === 1 ? 1 : Math.exp(-(Math.max(...r) - Math.min(...r)) / (TEMP * (n === 2 ? 1 : 2)));
+    return .6 * q + .4 * close;
+  };
+  const seen = new Set(), pool = [];
+  for (let i = 0; i < 200; i++) {
+    const g = draw(n), kk = key(g);
+    if (seen.has(kk)) continue;
+    seen.add(kk); pool.push({ g, key: kk, ids: new Set(g.map(c => c.id)), s: score(g) + Math.random() * 1e-6 });
+  }
+  pool.sort((a, b) => b.s - a.s);
+  const q1 = Math.ceil(pool.length / 4), q2 = Math.ceil(pool.length / 2), chosen = [];
+  const take = (list, m, random) => { for (const x of random ? shuffle([...list]) : list) { if (m <= 0) break; if (!chosen.includes(x) && compatible(x.g, chosen)) { chosen.push(x); m--; } } };
+  take(pool.slice(0, q1), 5, true); take(pool.slice(q1, q2), 3, true); take(pool.slice(q2), 2, true);
+  take(pool, N - chosen.length, false);                                         // shortfall: best fresh matches left
+  for (const x of pool) { if (chosen.length >= N) break; if (!chosen.includes(x)) chosen.push(x); } // last resort: allow repeats
+  return chosen.sort((a, b) => b.s - a.s);
 }
 
 function newCluster() {
   if (chars.length < 4 || !traits.length) { $('#meta').textContent = 'Not enough characters or traits yet.'; return; }
   const w = traits.map(x => 1 / (1 + chars.reduce((s, c) => s + get(c.id, x.id)[1], 0) / chars.length));
-  cl = { tr: traits.find(t => t.id === $('#tsel').value) || pick(traits, w), left: N, ids: new Set(), sets: [] };
+  cl = { tr: traits.find(t => t.id === $('#tsel').value) || pick(traits, w), ids: new Set() };
+  cl.qs = planMatches(); cl.total = cl.left = cl.qs.length;
   next();
 }
 
 function next() {
   if (cl.left <= 0) return finish();
   const { category, name, image, description, id: key } = cl.tr, st = $('#stage');
-  $('#meta').textContent = `${category}. Question ${N - cl.left + 1} of ${N}`;
+  $('#meta').textContent = `${category}. Question ${cl.total - cl.left + 1} of ${cl.total}`;
+  const g = cl.qs[cl.total - cl.left].g;
   const done = () => { cl.left--; next(); };
   const head = `<h2>${img(image, 'ti')}${esc(name)}</h2>${description ? `<p class="mute">${esc(description)}</p>` : ''}`;
   const quit = `<div class="row"><button id="quit">End early and see standings</button></div>`;
   if (mode === 'duel') {
-    const [A, B] = fresh(2);
+    const [A, B] = g;
     st.innerHTML = `${head}<p>Who is the better fit?</p><div class="pair">${card(A, '', 'A. ')}${card(B, '', 'B. ')}</div>
       <div class="row">${[['A wins',1],['A, barely',.75],['Tie',.5],['B, barely',.25],['B wins',0]].map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, B.id, key, +b.dataset.s, 24); done(); });
   } else if (mode === 'rate') {
-    const [A] = fresh(1);
+    const [A] = g;
     st.innerHTML = `${head}<p>How well does this character fit? 1 is not at all, 5 is perfectly.</p><div class="single">${card(A)}</div>
       <div class="row">${[1,2,3,4,5].map(n => `<button data-s="${n}">${n}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, null, key, (+b.dataset.s - 1) / 4, 12); done(); });
   } else {
-    const cs = fresh(4), order = [];
+    const cs = g, order = [];
     st.innerHTML = `${head}<p>Tap the characters from best fit to worst fit.</p><div class="quad">${cs.map((x, i) => card(x, `data-i="${i}" tabindex="0"`)).join('')}</div>${quit}`;
     const paint = () => st.querySelectorAll('.card').forEach(el => { const p = order.indexOf(+el.dataset.i); el.classList.toggle('sel', p >= 0); el.querySelector('.badge')?.remove(); if (p >= 0) el.insertAdjacentHTML('afterbegin', `<span class="badge">${p + 1}</span>`); });
     st.querySelectorAll('.card').forEach(el => el.onclick = () => {
