@@ -28,7 +28,24 @@ td:first-child{color:var(--mute);width:2rem}tr.dim td{color:var(--mute)}
 label{display:block;margin:.75rem 0 .25rem}input,main select{width:100%}
 input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px}
 .ctl{display:flex;flex-direction:column;gap:.15rem;margin:0;font-size:.85rem;color:var(--mute)}.ctl[hidden]{display:none}
-#standings select,#tsel{width:auto;max-width:100%}.hp{position:absolute;left:-9999px}
+#standings select{width:auto;max-width:100%}.hp{position:absolute;left:-9999px}
+#modes{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem}
+.ctls{display:grid;grid-template-columns:1fr 7rem;gap:.5rem;margin:.75rem 0}.ctls select,.ctls input{width:100%}
+.answers{display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem;margin:.75rem 0}
+.tstack{display:grid;gap:.5rem;margin-top:.75rem}
+.tile{position:relative;display:flex;align-items:center;gap:.75rem;padding:.6rem .75rem;min-height:56px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.tile.sel{outline:2px solid var(--ink)}.tile .badge{position:static;flex:none;background:var(--ink);color:var(--bg)}
+table.tl td,table.tl th{text-align:left}
+@media(max-width:600px){
+  header,main{padding:.75rem}
+  header nav.row{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+  #modes{grid-template-columns:repeat(2,1fr)}
+  .pair{grid-template-columns:1fr}.pair .card img{aspect-ratio:16/9}
+  .answers:not(.num){grid-template-columns:1fr}
+  button,select,input{min-height:44px}
+  .row .ctl{flex:1 1 100%}#standings select{width:100%}
+  td,th{padding:.35rem .25rem;font-size:.9rem}
+}
 </style>
 </head>
 <body>
@@ -37,9 +54,10 @@ input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border
 
 <main id="play">
   <div class="row" id="modes">
-    <button data-m="duel" class="on">Duel</button><button data-m="rate">Rate one</button><button data-m="rank">Rank four</button>
+    <button data-m="duel" class="on">Duel</button><button data-m="rate">Rate one</button><button data-m="rank">Rank four</button><button data-m="traits">Rank traits</button>
   </div>
-  <div class="row"><label class="ctl">Trait to play<select id="tsel"></select></label></div>
+  <div class="ctls"><label class="ctl" id="tsc">Trait to play<select id="tsel"></select></label>
+    <label class="ctl">Matches per round<input id="nsel" type="number" min="1" max="50" value="10" inputmode="numeric"></label></div>
   <p class="mute" id="meta">Loading…</p>
   <div id="stage"></div>
 </main>
@@ -78,7 +96,8 @@ input{font:inherit;padding:.5rem;background:var(--panel);color:var(--ink);border
 <script>
 const GC = {Azorius:'#7fb2e5',Boros:'#e0b13a',Dimir:'#4a5a98',Golgari:'#6b8a3a',Gruul:'#c4623a',Izzet:'#5b6fe0',Orzhov:'#b9b29a',Rakdos:'#b8243a',Selesnya:'#8cc063',Simic:'#2fb5a8'};
 const fc = f => GC[f] || `hsl(${[...String(f)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 55% 55%)`;
-const BASE = 1500, PRELIM = 20, TEMP = 200, N = 10;
+const BASE = 1500, PRELIM = 20, TEMP = 200;
+let N = 10;   // matches per round, set from the UI
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let chars = [], traits = [], facs = [], elo = {}, queue = [], mode = 'duel', cl = null;
@@ -93,22 +112,24 @@ const img = (u, cls) => u ? `<img ${cls ? `class="${cls}" ` : ''}src="${esc(u)}"
 async function load() { ({ chars, traits, factions: facs, elo } = await (await fetch(API_URL)).json()); }
 const post = async (body, keep) => (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body), keepalive: !!keep })).json();
 async function flush(keep) {
-  if (!queue.length) return;
-  const m = queue.splice(0);
-  try {
-    const r = await post({ action: 'matches', matches: m }, keep);
-    for (const [id, o] of Object.entries(r.elo || {})) Object.assign(elo[id] = elo[id] || {}, o);
-  } catch (e) { queue.unshift(...m); }
+  while (queue.length) {
+    const m = queue.splice(0, keep ? 400 : 200);
+    try {
+      const r = await post({ action: 'matches', matches: m }, keep);
+      for (const [id, o] of Object.entries(r.elo || {})) Object.assign(elo[id] = elo[id] || {}, o);
+    } catch (e) { queue.unshift(...m); return; }
+    if (keep) return;
+  }
 }
 addEventListener('pagehide', () => flush(true));
 
 // ---- ELO ----
-function upd(a, b, key, s, K) {
-  const [ra, na] = get(a, key), rb = b ? get(b, key)[0] : BASE;
+function upd(a, b, key, s, K, key2 = key) {   // key2: trait for b (only differs when ranking one character's traits)
+  const [ra, na] = get(a, key), rb = b ? get(b, key2)[0] : BASE;
   const d = K * (s - 1 / (1 + 10 ** ((rb - ra) / 400)));
   put(a, key, [ra + d, na + 1]);
-  if (b) put(b, key, [rb - d, get(b, key)[1] + 1]);
-  queue.push({ t: key, a, b: b || null, s, k: K });
+  if (b) put(b, key2, [rb - d, get(b, key2)[1] + 1]);
+  queue.push({ t: key, a, b: b || null, s, k: K, ...(key2 !== key ? { t2: key2 } : {}) });
   cl.ids.add(a); if (b) cl.ids.add(b);
 }
 
@@ -130,34 +151,52 @@ function draw(n) {
 const card = (c, extra = '', tag = '') => `<div class="card" style="--g:${fc(fname(c.faction))}" ${extra}>${img(c.image)}<b>${tag}${esc(c.name)}</b></div>`;
 
 // ---- Round planning ----
-// Every candidate match gets an "expert score": 60% quality (how highly the participants rank for this trait)
-// plus 40% closeness (how evenly matched they are). The round is then 5 showcase matches (top quarter of candidates),
-// 3 solid ones (rest of the top half) and 2 below-average ones, delivered best-first.
-// Repeat rules per round: rate = no repeated character, duel = no repeated matchup, rank = no two groups sharing 2+ characters.
-const key = g => g.map(c => c.id).sort().join('|');
+// Every candidate match gets an "expert score": 60% quality (how highly the participants rank for the trait)
+// plus 40% closeness (how evenly matched they are). A round is 50% showcase matches (top quarter of candidates),
+// 30% solid ones (rest of the top half) and 20% below-average ones, delivered best-first.
+// Repeat rules per round: rate and traits = no repeated character, duel = no repeated matchup, rank = no two groups sharing 2+ characters.
+const key = g => mode === 'traits' ? g.c.id : g.map(c => c.id).sort().join('|');
+const idsOf = g => new Set(mode === 'traits' ? [g.c.id] : g.map(c => c.id));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const compatible = (g, sets) => mode === 'rate' ? !sets.some(x => x.ids.has(g[0].id))
+  : mode === 'traits' ? !sets.some(x => x.ids.has(g.c.id))
   : mode === 'duel' ? !sets.some(x => x.key === key(g))
   : sets.every(x => g.filter(c => x.ids.has(c.id)).length < 2);
+function drawCT(cw) {   // one character plus three traits (anchor trait, then similar-rated ones once rated enough)
+  const c = pick(chars, cw);
+  let pool = [...traits];
+  const a = pick(pool, pool.map(t => 1 / (1 + get(c.id, t.id)[1])));
+  const [ra, na] = get(c.id, a.id), ts = [a];
+  pool = pool.filter(t => t !== a);
+  while (ts.length < 3 && pool.length) {
+    const t = pick(pool, pool.map(o => { const [rb, nb] = get(c.id, o.id); return na >= PRELIM && nb >= PRELIM ? Math.exp(-Math.abs(ra - rb) / TEMP) + .03 : 1; }));
+    ts.push(t); pool = pool.filter(x => x !== t);
+  }
+  return { c, ts };
+}
 function planMatches() {
-  const k = cl.tr.id, n = { duel: 2, rate: 1, rank: 4 }[mode];
-  const rs = chars.map(c => get(c.id, k)[0]);
-  const pct = r => (rs.filter(x => x < r).length + .5 * rs.filter(x => x === r).length) / rs.length;
+  const tm = mode === 'traits', n = { duel: 2, rate: 1, rank: 4, traits: 3 }[mode];
+  const cache = {}, col = t => cache[t] || (cache[t] = chars.map(c => get(c.id, t)[0]));
+  const pct = (t, r) => { const a = col(t); return (a.filter(x => x < r).length + .5 * a.filter(x => x === r).length) / a.length; };
+  const cw = tm ? chars.map(c => 1 / (1 + traits.reduce((s, t) => s + get(c.id, t.id)[1], 0) / traits.length)) : null;
   const score = g => {
-    const r = g.map(c => get(c.id, k)[0]), q = r.reduce((a, b) => a + pct(b), 0) / r.length;
+    const tid = i => tm ? g.ts[i].id : cl.tr.id;
+    const r = tm ? g.ts.map(t => get(g.c.id, t.id)[0]) : g.map(c => get(c.id, cl.tr.id)[0]);
+    const q = r.reduce((a, b, i) => a + pct(tid(i), b), 0) / r.length;
     const close = n === 1 ? 1 : Math.exp(-(Math.max(...r) - Math.min(...r)) / (TEMP * (n === 2 ? 1 : 2)));
     return .6 * q + .4 * close;
   };
   const seen = new Set(), pool = [];
   for (let i = 0; i < 200; i++) {
-    const g = draw(n), kk = key(g);
+    const g = tm ? drawCT(cw) : draw(n), kk = key(g);
     if (seen.has(kk)) continue;
-    seen.add(kk); pool.push({ g, key: kk, ids: new Set(g.map(c => c.id)), s: score(g) + Math.random() * 1e-6 });
+    seen.add(kk); pool.push({ g, key: kk, ids: idsOf(g), s: score(g) + Math.random() * 1e-6 });
   }
   pool.sort((a, b) => b.s - a.s);
   const q1 = Math.ceil(pool.length / 4), q2 = Math.ceil(pool.length / 2), chosen = [];
   const take = (list, m, random) => { for (const x of random ? shuffle([...list]) : list) { if (m <= 0) break; if (!chosen.includes(x) && compatible(x.g, chosen)) { chosen.push(x); m--; } } };
-  take(pool.slice(0, q1), 5, true); take(pool.slice(q1, q2), 3, true); take(pool.slice(q2), 2, true);
+  const n1 = Math.round(N * .5), n2 = Math.round(N * .3);
+  take(pool.slice(0, q1), n1, true); take(pool.slice(q1, q2), n2, true); take(pool.slice(q2), N - n1 - n2, true);
   take(pool, N - chosen.length, false);                                         // shortfall: best fresh matches left
   for (const x of pool) { if (chosen.length >= N) break; if (!chosen.includes(x)) chosen.push(x); } // last resort: allow repeats
   return chosen.sort((a, b) => b.s - a.s);
@@ -166,41 +205,54 @@ function planMatches() {
 function newCluster() {
   if (chars.length < 4 || !traits.length) { $('#meta').textContent = 'Not enough characters or traits yet.'; return; }
   const w = traits.map(x => 1 / (1 + chars.reduce((s, c) => s + get(c.id, x.id)[1], 0) / chars.length));
-  cl = { tr: traits.find(t => t.id === $('#tsel').value) || pick(traits, w), ids: new Set() };
+  cl = { mode, ids: new Set(), log: [], tr: mode === 'traits' ? null : (traits.find(t => t.id === $('#tsel').value) || pick(traits, w)) };
   cl.qs = planMatches(); cl.total = cl.left = cl.qs.length;
   next();
 }
 
+// Tap items in order (best to worst); calls onDone(order) once n are chosen. Tap a chosen item again to undo it.
+function bindOrder(st, sel, n, onDone) {
+  const order = [], els = [...st.querySelectorAll(sel)];
+  const paint = () => els.forEach(el => { const p = order.indexOf(+el.dataset.i); el.classList.toggle('sel', p >= 0); el.querySelector('.badge')?.remove(); if (p >= 0) el.insertAdjacentHTML('afterbegin', `<span class="badge">${p + 1}</span>`); });
+  els.forEach(el => {
+    el.onclick = () => { const i = +el.dataset.i, p = order.indexOf(i); if (p >= 0) order.splice(p, 1); else order.push(i); paint(); if (order.length === n) onDone(order); };
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
+  });
+}
+
 function next() {
   if (cl.left <= 0) return finish();
-  const { category, name, image, description, id: key } = cl.tr, st = $('#stage');
-  $('#meta').textContent = `${category}. Question ${cl.total - cl.left + 1} of ${cl.total}`;
+  const { category, name, image, description, id: key } = cl.tr || {}, st = $('#stage');
+  $('#meta').textContent = `${cl.mode === 'traits' ? 'Rank traits' : category}. Question ${cl.total - cl.left + 1} of ${cl.total}`;
   const g = cl.qs[cl.total - cl.left].g;
   const done = () => { cl.left--; next(); };
   const head = `<h2>${img(image, 'ti')}${esc(name)}</h2>${description ? `<p class="mute">${esc(description)}</p>` : ''}`;
   const quit = `<div class="row"><button id="quit">End early and see standings</button></div>`;
-  if (mode === 'duel') {
+  if (cl.mode === 'duel') {
     const [A, B] = g;
     st.innerHTML = `${head}<p>Who is the better fit?</p><div class="pair">${card(A, '', 'A. ')}${card(B, '', 'B. ')}</div>
-      <div class="row">${[['A wins',1],['A, barely',.75],['Tie',.5],['B, barely',.25],['B wins',0]].map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('')}</div>${quit}`;
+      <div class="answers">${[['A wins',1],['A, barely',.75],['Tie',.5],['B, barely',.25],['B wins',0]].map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, B.id, key, +b.dataset.s, 24); done(); });
-  } else if (mode === 'rate') {
+  } else if (cl.mode === 'rate') {
     const [A] = g;
     st.innerHTML = `${head}<p>How well does this character fit? 1 is not at all, 5 is perfectly.</p><div class="single">${card(A)}</div>
-      <div class="row">${[1,2,3,4,5].map(n => `<button data-s="${n}">${n}</button>`).join('')}</div>${quit}`;
+      <div class="answers num">${[1,2,3,4,5].map(n => `<button data-s="${n}">${n}</button>`).join('')}</div>${quit}`;
     st.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { upd(A.id, null, key, (+b.dataset.s - 1) / 4, 12); done(); });
+  } else if (cl.mode === 'traits') {
+    const { c, ts } = g;
+    st.innerHTML = `<h2>Which traits fit this character best?</h2><p class="mute">Tap the three traits from best fit to worst fit.</p><div class="single">${card(c)}</div>
+      <div class="tstack">${ts.map((t, i) => `<div class="tile" data-i="${i}" tabindex="0">${img(t.image, 'ti')}<span><b>${esc(t.name)}</b><br><span class="mute">${esc(t.category)}</span></span></div>`).join('')}</div>${quit}`;
+    bindOrder(st, '.tile', 3, order => {
+      for (let x = 0; x < 3; x++) for (let y = x + 1; y < 3; y++) upd(c.id, c.id, ts[order[x]].id, 1, 16, ts[order[y]].id);
+      cl.log.push({ c: c.name, order: order.map(i => ts[i].name) });
+      done();
+    });
   } else {
-    const cs = g, order = [];
+    const cs = g;
     st.innerHTML = `${head}<p>Tap the characters from best fit to worst fit.</p><div class="quad">${cs.map((x, i) => card(x, `data-i="${i}" tabindex="0"`)).join('')}</div>${quit}`;
-    const paint = () => st.querySelectorAll('.card').forEach(el => { const p = order.indexOf(+el.dataset.i); el.classList.toggle('sel', p >= 0); el.querySelector('.badge')?.remove(); if (p >= 0) el.insertAdjacentHTML('afterbegin', `<span class="badge">${p + 1}</span>`); });
-    st.querySelectorAll('.card').forEach(el => el.onclick = () => {
-      const i = +el.dataset.i, p = order.indexOf(i);
-      if (p >= 0) order.splice(p, 1); else order.push(i);
-      paint();
-      if (order.length === 4) {
-        for (let x = 0; x < 4; x++) for (let y = x + 1; y < 4; y++) upd(cs[order[x]].id, cs[order[y]].id, key, 1, 16);
-        done();
-      }
+    bindOrder(st, '.card', 4, order => {
+      for (let x = 0; x < 4; x++) for (let y = x + 1; y < 4; y++) upd(cs[order[x]].id, cs[order[y]].id, key, 1, 16);
+      done();
     });
   }
   $('#quit').onclick = finish;
@@ -209,6 +261,13 @@ function next() {
 async function finish() {
   $('#stage').innerHTML = '<p class="mute">Saving…</p>';
   await flush();
+  if (cl.mode === 'traits') {
+    $('#meta').textContent = 'Results for this round';
+    $('#stage').innerHTML = `<h2>Your trait rankings</h2><table class="tl"><tr><th></th><th>Character</th><th>Best to worst fit</th></tr>
+      ${cl.log.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.c)}</td><td>${esc(x.order.join(' > '))}</td></tr>`).join('')}</table>
+      <div class="row"><button id="again">Next ${N} questions</button></div>`;
+    $('#again').onclick = newCluster; return;
+  }
   const k = cl.tr.id;
   const rows = chars.filter(c => cl.ids.has(c.id)).sort((a, b) => get(b.id, k)[0] - get(a.id, k)[0]);
   $('#meta').textContent = 'Standings for this round';
@@ -255,7 +314,7 @@ $('#sv').onchange = fillSubjects; $('#se').onchange = renderStandings; $('#sa').
 // ---- Navigation, add form ----
 document.querySelectorAll('#modes button').forEach(b => b.onclick = async () => {
   document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b));
-  mode = b.dataset.m; if (cl) await flush(); newCluster();
+  mode = b.dataset.m; $('#tsc').hidden = mode === 'traits'; if (cl) await flush(); newCluster();
 });
 document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = async () => {
   document.querySelectorAll('nav [data-v]').forEach(x => x.classList.toggle('on', x === b));
@@ -265,6 +324,10 @@ document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = async () => {
 function fillTraitSelect() {
   $('#tsel').innerHTML = `<option value="">Random (favors least-played)</option>${byCat()}`;
 }
+$('#nsel').onchange = async () => {
+  N = Math.max(1, Math.min(50, Math.round(+$('#nsel').value) || 10)); $('#nsel').value = N;
+  if (cl) await flush(); newCluster();
+};
 $('#tsel').onchange = async () => { if (cl) await flush(); newCluster(); };
 function fillFactions() {
   $('#f').innerHTML = `${facs.map(f => `<option value="${esc(f.id)}"${f.id === 'independent' ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}<option value="__new">New faction…</option>`;

@@ -19,18 +19,20 @@ const FACTIONS = {
   Selesnya: 'The Conclave: harmony, nature and community, bound together as one.',
   Simic: 'The Combine: biomancers who fuse and adapt living creatures.'
 };
-// Best-guess card art per guild+race (Scryfall fuzzy name). Wrong or missing cards just hide the image; fix in the sheet.
+// Characters: guild/faction -> { race: Scryfall card name for the art }. Mirrors the live sheet (Dec 13 export).
+// 'Independent' characters get id and name from the race alone (e.g. 'angel').
 const CARDS = {
-  Azorius: { Human: 'Azorius Guildmage', Vedalken: 'Vedalken Archmage', Sphinx: 'Isperia, Supreme Judge', Angel: 'Serra Angel' },
-  Boros: { Human: 'Boros Swiftblade', Minotaur: 'Boros Reckoner', Angel: 'Aurelia, the Warleader', Viashino: 'Viashino Sandstalker', Giant: 'Hill Giant' },
-  Dimir: { Human: 'Dimir Guildmage', Vedalken: 'Vedalken Mastermind', Zombie: 'Gravedigger', Shapeshifter: 'Dimir Doppelganger' },
-  Golgari: { Elf: 'Golgari Guildmage', Dryad: 'Dryad Arbor', Troll: 'Golgari Thug', Zombie: 'Jarad, Golgari Lich Lord' },
-  Gruul: { Centaur: 'Centaur Courser', Ogre: 'Ogre Battledriver', Goblin: 'Goblin Rabblemaster', Giant: 'Hill Giant', Human: 'Zhur-Taa Druid' },
-  Izzet: { Human: 'Izzet Guildmage', Goblin: 'Goblin Electromancer', Vedalken: 'Vedalken Aethermage', Elemental: 'Fire Elemental', Viashino: 'Viashino Pyromancer', Dragon: 'Niv-Mizzet, Parun' },
-  Orzhov: { Human: 'Orzhov Pontiff', Vampire: 'Vampire Nighthawk', Spirit: 'Ghost Council of Orzhova', Ogre: 'Ogre Slumlord', Angel: 'Angel of Despair' },
-  Rakdos: { Human: 'Rakdos Guildmage', Devil: 'Rakdos Cackler', Goblin: 'Goblin Chainwhirler', Ogre: 'Ogre Battledriver', Minotaur: 'Minotaur Abomination' },
-  Selesnya: { Human: 'Selesnya Guildmage', Elf: 'Emmara, Soul of the Accord', Loxodon: 'Loxodon Hierarch', Centaur: 'Centaur Healer', Dryad: 'Dryad Militant' },
-  Simic: { Merfolk: 'Prime Speaker Zegana', Vedalken: 'Vedalken Certarch', Elf: 'Simic Guildmage', Loxodon: 'Loxodon Partisan', Hydra: 'Managorger Hydra' }
+  Azorius: { Human: 'Azorius Guildmage', Vedalken: 'Court Hussar', Sphinx: 'Isperia, Supreme Judge', Archon: 'Archon of the Triumvirate', Angel: 'Angel of Grace', Homunculus: 'Fblthp, the Lost', Bird: 'Senate Courier' },
+  Boros: { Human: 'Boros Swiftblade', Minotaur: 'Boros Reckoner', Angel: 'Aurelia, the Warleader', Viashino: 'Feldwebel der Garnison', Giant: 'Oathsworn Giant', Goblin: 'Legion Loyalist', Elemental: 'Spark Trooper' },
+  Dimir: { Human: 'Dimir Guildmage', Vedalken: 'Vedalken Entrancer', Zombie: 'Roofstalker Wight', Shapeshifter: 'Dimir Doppelganger', Vampire: 'Szadek, Lord of Secrets', Faerie: 'Surveilling Sprite', Specter: 'Nightveil Specter', Horror: 'Consuming Aberration' },
+  Golgari: { Elf: 'Golgari Guildmage', Troll: 'Golgari Grave-Troll', Zombie: 'Dreg Mangler', Gorgon: 'Sisters of Stone Death', Insect: 'Kraul Harpooner', Human: 'Golgari Thug', Plant: 'Shambling Shell' },
+  Gruul: { Centaur: 'Burning-Tree Shaman', Ogre: 'Ruric Thar, the Unbowed', Goblin: 'Feral Animist', Giant: 'Skarrgan Skybreaker', Human: 'Zhur-Taa Druid', Viashino: 'Burning-Tree Vandal', Cyclops: 'Borborygmos', Elf: 'Silhana Ledgewalker' },
+  Izzet: { Human: 'Izzet Guildmage', Goblin: 'Goblin Electromancer', Vedalken: 'Beamsplitter Mage', Elemental: 'Nivmagus Elemental', Viashino: 'Rals Ladungsmagier', Dragon: 'Niv-Mizzet, Parun', Weird: 'Melek, Izzet Paragon', Cyclops: 'Nivix Cyclops', Faerie: 'Wee Dragonauts', Ogre: 'Ogre Savant', Djinn: 'Djinn Illuminatus', Homunculus: 'Doorkeeper' },
+  Orzhov: { Human: 'Orzhov Pontiff', Vampire: 'Blood Baron of Vizkopa', Spirit: 'Ghost Council of Orzhova', Angel: 'Seraph of the Scales', Thrull: 'Treasury Thrull', Giant: 'Palisade Giant', Gargoyle: 'Orzhov Gargoyle', Ogre: 'Ogre Slumlord', Zombie: 'Pontiff of Blight' },
+  Rakdos: { Human: 'Rakdos Guildmage', Devil: 'Rakdos Cackler', Goblin: 'Spike Jester', Ogre: 'Rakdos Roustabout', Demon: 'Rakdos, Lord of Riots', Vampire: 'Vampire Aristocrat', Viashino: 'Viashino Racketeer', Zombie: 'Dead Reveler', Skeleton: 'Gutterbones' },
+  Selesnya: { Human: 'Selesnya Guildmage', Elf: 'Emmara, Soul of the Accord', Loxodon: 'Loxodon Hierarch', Centaur: 'Centaur Healer', Dryad: 'Dryad Militant', Elemental: 'Voice of Resurgence', Wolf: 'Watchwolf' },
+  Simic: { Merfolk: 'Prime Speaker Zegana', Vedalken: 'Vigean Graftmage', Elf: 'Simic Guildmage', Hydra: 'Hydroid Krasis', Mutant: 'Zameck Guildmage', Human: 'Roalesk, Apex Hybrid', Ooze: 'Experiment Kraj', Krasis: 'Hydroid Krasis' },
+  Independent: { Angel: 'Angel of Vitality' }
 };
 
 // [name, description, icon file on StrategyWiki ('' = none)]. Icon URLs are built in wiki() below.
@@ -142,8 +144,10 @@ function wipeAndSetup() {
   facs.push(['independent', 'Independent', '', 'Characters that do not belong to a faction.']);
   sh('Factions').getRange(2, 1, facs.length, 4).setValues(facs);
   const chars = [];
-  Object.entries(CARDS).forEach(([f, races]) => Object.entries(races).forEach(([r, card]) =>
-    chars.push([slug(f + ' ' + r), f + ' ' + r, scry(card), 'approved', slug(f), r, ''])));
+  Object.entries(CARDS).forEach(([f, races]) => Object.entries(races).forEach(([r, card]) => {
+    const solo = f === 'Independent', nm = solo ? r : f + ' ' + r;
+    chars.push([slug(nm), nm, scry(card), 'approved', slug(f), r, '']);
+  }));
   sh('Characters').getRange(2, 1, chars.length, 7).setValues(chars);
   const traits = [];
   Object.entries(TRAITS).forEach(([c, l]) => l.forEach(([n, d, icon]) => traits.push([slug(c) + '-' + slug(n), c, n, wiki(icon), d])));
@@ -227,7 +231,7 @@ function addChar(b) {
   return { ok: true };
 }
 
-// matches: [{t: traitId, a: charId, b: charId|null (null = virtual 1500 opponent), s: 0..1 score for a, k: 0..40}]
+// matches: [{t: traitId, a: charId, b: charId|null (null = virtual 1500 opponent), s: 0..1 score for a, k: 0..40, t2?: traitId for b (default t)}]
 function applyMatches(ms) {
   const okC = new Set(rows('Characters').filter(r => r[3] === 'approved').map(r => r[0]));
   const okT = new Set(rows('Traits').map(r => r[0]));
@@ -235,10 +239,11 @@ function applyMatches(ms) {
   rows('Elo').forEach(r => { map[r[0] + '|' + r[2]] = [r[0], r[2], r[4], r[5]]; });
   const cell = (id, t) => map[id + '|' + t] || (map[id + '|' + t] = [id, t, BASE, 0]);
   const touched = {};
-  (ms || []).slice(0, 60).forEach(m => {
+  (ms || []).slice(0, 600).forEach(m => {
     const s = Math.min(1, Math.max(0, +m.s)), k = Math.min(40, Math.max(0, +m.k));
-    if (!okT.has(m.t) || !okC.has(m.a) || (m.b && !okC.has(m.b)) || isNaN(s) || isNaN(k)) return;
-    const A = cell(m.a, m.t), B = m.b ? cell(m.b, m.t) : null;
+    const t2 = m.t2 || m.t;
+    if (!okT.has(m.t) || !okT.has(t2) || !okC.has(m.a) || (m.b && !okC.has(m.b)) || isNaN(s) || isNaN(k) || (m.b === m.a && t2 === m.t)) return;
+    const A = cell(m.a, m.t), B = m.b ? cell(m.b, t2) : null;
     const e = 1 / (1 + Math.pow(10, ((B ? B[2] : BASE) - A[2]) / 400));
     A[2] += k * (s - e); A[3]++;
     if (B) { B[2] -= k * (s - e); B[3]++; }
